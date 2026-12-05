@@ -669,7 +669,7 @@ static void update_avsync_before_frame(struct MPContext *mpctx)
     } else if (mpctx->display_sync_active || vo->opts->video_sync == VS_NONE) {
         // don't touch the timing
     } else if (mpctx->audio_status == STATUS_PLAYING && !ao_untimed(mpctx->ao)) {
-        double buffered_audio = ao_get_delay(mpctx->ao);
+        double buffered_audio = ao_delay_pts(mpctx) / mpctx->video_speed;
 
         double predicted = mpctx->delay / mpctx->video_speed +
                            mpctx->time_frame;

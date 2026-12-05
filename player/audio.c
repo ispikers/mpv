@@ -193,10 +193,32 @@ void audio_update_volume(struct MPContext *mpctx)
     ao_set_gain(ao_c->ao, gain);
 }
 
+// Audio queued before the last speed change plays first, at the old speed.
+static double ao_delay_to_pts(struct MPContext *mpctx, double delay)
+{
+    struct ao_chain *ao_c = mpctx->ao_chain;
+    double before = MPMAX(0, delay - ao_c->secs_written_since_speed_change);
+    return (delay - before) * mpctx->audio_speed +
+           before * ao_c->speed_before_change;
+}
+
+double ao_delay_pts(struct MPContext *mpctx)
+{
+    return ao_delay_to_pts(mpctx, ao_get_delay(mpctx->ao));
+}
+
 // Call this if opts->playback_speed or mpctx->speed_factor_* change.
 void update_playback_speed(struct MPContext *mpctx)
 {
-    mpctx->audio_speed = mpctx->opts->playback_speed * mpctx->speed_factor_a;
+    double audio_speed = mpctx->opts->playback_speed * mpctx->speed_factor_a;
+    struct ao_chain *ao_c = mpctx->ao_chain;
+    if (ao_c && mpctx->ao && audio_speed != mpctx->audio_speed) {
+        double delay = ao_get_delay(mpctx->ao);
+        if (delay > 0)
+            ao_c->speed_before_change = ao_delay_to_pts(mpctx, delay) / delay;
+        ao_c->secs_written_since_speed_change = 0;
+    }
+    mpctx->audio_speed = audio_speed;
     mpctx->video_speed = mpctx->opts->playback_speed * mpctx->speed_factor_v;
 
     update_speed_filters(mpctx);
@@ -225,6 +247,8 @@ static void ao_chain_reset_state(struct ao_chain *ao_c)
     ao_c->untimed_throttle = false;
     ao_c->underrun = false;
     ao_c->delaying_audio_start = false;
+    ao_c->speed_before_change = ao_c->mpctx->audio_speed;
+    ao_c->secs_written_since_speed_change = 0;
 }
 
 void reset_audio_state(struct MPContext *mpctx)
@@ -661,7 +685,7 @@ double playing_audio_pts(struct MPContext *mpctx)
     double pts = written_audio_pts(mpctx);
     if (pts == MP_NOPTS_VALUE || !mpctx->ao)
         return pts;
-    return pts - mpctx->audio_speed * ao_get_delay(mpctx->ao);
+    return pts - ao_delay_pts(mpctx);
 }
 
 // This garbage is needed for untimed AOs. These consume audio infinitely fast,
@@ -755,6 +779,8 @@ static void ao_process(struct mp_filter *f)
         double real_samplerate = mp_aframe_get_rate(af) / mpctx->audio_speed;
         if (mpctx->video_status != STATUS_EOF)
             mpctx->delay += samples / real_samplerate;
+        ao_c->secs_written_since_speed_change +=
+            samples / (double)mp_aframe_get_rate(af);
         ao_c->last_out_pts = mp_aframe_end_pts(af);
         update_throttle(mpctx);
 
