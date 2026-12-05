@@ -208,6 +208,9 @@ struct ao_chain {
 
     bool delaying_audio_start;
 
+    double speed_before_change;
+    double secs_written_since_speed_change;
+
     struct track *track;
     struct mp_pin *filter_src;
     struct mp_pin *dec_src;
@@ -516,6 +519,7 @@ void uninit_audio_decoder(struct MPContext *mpctx);
 void reinit_audio_decoder(struct MPContext *mpctx);
 int reinit_audio_filters(struct MPContext *mpctx);
 double playing_audio_pts(struct MPContext *mpctx);
+double ao_delay_pts(struct MPContext *mpctx);
 void fill_audio_out_buffers(struct MPContext *mpctx);
 double written_audio_pts(struct MPContext *mpctx);
 void clear_audio_output_buffers(struct MPContext *mpctx);
